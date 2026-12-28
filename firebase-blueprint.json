@@ -1,0 +1,238 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna SIM SARPRAS dan hak akses berbasis peran (RBAC).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID pemilik akun." },
+        "fullName": { "type": "string", "description": "Nama lengkap pengguna." },
+        "email": { "type": "string", "description": "Email Google pengguna." },
+        "role": { "type": "string", "enum": ["ADMIN", "PETUGAS", "SISWA"], "description": "Peran akses sistem." },
+        "nis": { "type": "string", "description": "NIS untuk akun siswa (opsional)." },
+        "kelas": { "type": "string", "description": "Kelas untuk akun siswa (opsional)." },
+        "photoUrl": { "type": "string", "description": "URL foto profil Google (opsional)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp() saat dibuat." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp() saat diperbarui." }
+      },
+      "required": ["userId", "fullName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Data barang inventaris sarana dan prasarana sekolah.",
+      "type": "object",
+      "properties": {
+        "kodeInventaris": { "type": "string", "description": "Kode inventaris unik (contoh: BMS-LAB-001)." },
+        "namaBarang": { "type": "string" },
+        "kategori": { "type": "string" },
+        "merekSpek": { "type": "string" },
+        "tahunPembelian": { "type": "integer" },
+        "lokasi": { "type": "string" },
+        "jumlah": { "type": "integer", "description": "Total unit inventaris dimiliki." },
+        "tersedia": { "type": "integer", "description": "Jumlah stok tersedia untuk dipinjam." },
+        "kondisi": {
+          "type": "string",
+          "enum": ["BAIK", "RUSAK_RINGAN", "RUSAK_BERAT", "DALAM_PERBAIKAN", "TIDAK_DAPAT_DIGUNAKAN"]
+        },
+        "hargaPembelian": { "type": "integer" },
+        "fotoBase64": { "type": "string", "description": "Thumbnail JPEG terkompresi (opsional)." },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["kodeInventaris", "namaBarang", "kategori", "merekSpek", "tahunPembelian", "lokasi", "jumlah", "tersedia", "kondisi", "hargaPembelian", "createdBy", "createdAt", "updatedAt"]
+    },
+    "InventoryCodeLock": {
+      "title": "InventoryCodeLock",
+      "description": "Kunci keunikan kode inventaris untuk mencegah duplikasi.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["itemId", "createdBy", "createdAt"]
+    },
+    "PurchaseRecord": {
+      "title": "PurchaseRecord",
+      "description": "Catatan pembelian barang yang otomatis menambah stok inventaris.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string" },
+        "kodeInventaris": { "type": "string" },
+        "namaBarang": { "type": "string" },
+        "kategori": { "type": "string" },
+        "lokasi": { "type": "string" },
+        "tanggalPembelian": { "type": "string", "description": "Format YYYY-MM-DD." },
+        "jumlah": { "type": "integer" },
+        "hargaSatuan": { "type": "integer" },
+        "totalHarga": { "type": "integer" },
+        "supplier": { "type": "string" },
+        "nomorNota": { "type": "string" },
+        "buktiFotoBase64": { "type": "string" },
+        "keterangan": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["itemId", "kodeInventaris", "namaBarang", "kategori", "lokasi", "tanggalPembelian", "jumlah", "hargaSatuan", "totalHarga", "supplier", "nomorNota", "createdBy", "createdByName", "createdAt"]
+    },
+    "ExpenseRecord": {
+      "title": "ExpenseRecord",
+      "description": "Catatan pengeluaran sarana dan prasarana sekolah.",
+      "type": "object",
+      "properties": {
+        "tanggal": { "type": "string", "description": "Format YYYY-MM-DD." },
+        "jenis": {
+          "type": "string",
+          "enum": ["PERAWATAN", "PERBAIKAN", "OPERASIONAL", "PERLENGKAPAN", "PENGGANTIAN", "LAINNYA"]
+        },
+        "nominal": { "type": "integer" },
+        "penerima": { "type": "string" },
+        "buktiFotoBase64": { "type": "string" },
+        "keterangan": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["tanggal", "jenis", "nominal", "penerima", "keterangan", "createdBy", "createdByName", "createdAt"]
+    },
+    "LoanRecord": {
+      "title": "LoanRecord",
+      "description": "Data pengajuan, persetujuan, dan pengembalian peminjaman barang siswa.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "namaSiswa": { "type": "string" },
+        "nis": { "type": "string" },
+        "kelas": { "type": "string" },
+        "itemId": { "type": "string" },
+        "kodeInventaris": { "type": "string" },
+        "namaBarang": { "type": "string" },
+        "kategori": { "type": "string" },
+        "jumlah": { "type": "integer" },
+        "tanggalPinjam": { "type": "string" },
+        "tanggalKembali": { "type": "string" },
+        "tanggalKembaliAktual": { "type": "string" },
+        "keperluan": { "type": "string" },
+        "guruPembimbing": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["MENUNGGU", "DISETUJUI", "DIPINJAM", "DIKEMBALIKAN", "DITOLAK", "TERLAMBAT"]
+        },
+        "catatanPinjam": { "type": "string" },
+        "catatanKembali": { "type": "string" },
+        "kondisiPinjam": { "type": "string" },
+        "kondisiKembali": { "type": "string" },
+        "approvedBy": { "type": "string" },
+        "approvedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "namaSiswa", "nis", "kelas", "itemId", "kodeInventaris", "namaBarang", "kategori", "jumlah", "tanggalPinjam", "tanggalKembali", "keperluan", "status", "createdAt", "updatedAt"]
+    },
+    "MaintenanceRecord": {
+      "title": "MaintenanceRecord",
+      "description": "Riwayat pemantauan kondisi, perbaikan, dan biaya pemeliharaan barang.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string" },
+        "kodeInventaris": { "type": "string" },
+        "namaBarang": { "type": "string" },
+        "tanggal": { "type": "string" },
+        "kondisiSebelumnya": {
+          "type": "string",
+          "enum": ["BAIK", "RUSAK_RINGAN", "RUSAK_BERAT", "DALAM_PERBAIKAN", "TIDAK_DAPAT_DIGUNAKAN"]
+        },
+        "kondisiBaru": {
+          "type": "string",
+          "enum": ["BAIK", "RUSAK_RINGAN", "RUSAK_BERAT", "DALAM_PERBAIKAN", "TIDAK_DAPAT_DIGUNAKAN"]
+        },
+        "biaya": { "type": "integer" },
+        "teknisi": { "type": "string" },
+        "tindakan": { "type": "string" },
+        "catatan": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["itemId", "kodeInventaris", "namaBarang", "tanggal", "kondisiSebelumnya", "kondisiBaru", "biaya", "teknisi", "tindakan", "createdBy", "createdByName", "createdAt"]
+    },
+    "StockLog": {
+      "title": "StockLog",
+      "description": "Buku besar mutasi stok barang (immutable).",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string" },
+        "kodeInventaris": { "type": "string" },
+        "namaBarang": { "type": "string" },
+        "tipe": {
+          "type": "string",
+          "enum": ["TAMBAH_AWAL", "PEMBELIAN", "PINJAM_KELUAR", "PENGEMBALIAN", "PENYESUAIAN"]
+        },
+        "perubahan": { "type": "integer" },
+        "stokSebelum": { "type": "integer" },
+        "stokSesudah": { "type": "integer" },
+        "referensiId": { "type": "string" },
+        "keterangan": { "type": "string" },
+        "actorId": { "type": "string" },
+        "actorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["itemId", "kodeInventaris", "namaBarang", "tipe", "perubahan", "stokSebelum", "stokSesudah", "referensiId", "keterangan", "actorId", "actorName", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Riwayat audit aktivitas pengguna (immutable).",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorRole": { "type": "string", "enum": ["ADMIN", "PETUGAS", "SISWA"] },
+        "aksi": { "type": "string" },
+        "modul": { "type": "string" },
+        "detail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["actorId", "actorName", "actorRole", "aksi", "modul", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil dan peran pengguna (ADMIN / PETUGAS / SISWA)."
+    },
+    "/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Katalog inventaris sarana & prasarana sekolah."
+    },
+    "/inventory_codes/{code}": {
+      "schema": { "$ref": "#/entities/InventoryCodeLock" },
+      "description": "Dokumen kunci keunikan kode inventaris."
+    },
+    "/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/PurchaseRecord" },
+      "description": "Catatan pembelian barang masuk."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseRecord" },
+      "description": "Catatan pengeluaran sarana & prasarana."
+    },
+    "/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/LoanRecord" },
+      "description": "Data peminjaman barang oleh siswa."
+    },
+    "/maintenance/{maintenanceId}": {
+      "schema": { "$ref": "#/entities/MaintenanceRecord" },
+      "description": "Riwayat pemeliharaan & perbaikan barang."
+    },
+    "/stock_logs/{logId}": {
+      "schema": { "$ref": "#/entities/StockLog" },
+      "description": "Log mutasi stok inventaris (immutable)."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Audit log aktivitas pengguna (immutable)."
+    }
+  }
+}

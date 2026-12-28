@@ -1,0 +1,397 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default-deny all unspecified paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+        ('email_verified' in request.auth.token) &&
+        request.auth.token.email_verified == true &&
+        ('email' in request.auth.token) &&
+        request.auth.token.email == 'sarprasbms@gmail.com';
+    }
+
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isSignedIn() && userDocExists() && currentUserRole() == 'ADMIN');
+    }
+
+    function isPetugas() {
+      return isSignedIn() && userDocExists() && currentUserRole() == 'PETUGAS';
+    }
+
+    function isStaff() {
+      return isAdmin() || isPetugas();
+    }
+
+    function isValidRole(r) {
+      return r in ['ADMIN', 'PETUGAS', 'SISWA'];
+    }
+
+    function isValidCondition(c) {
+      return c in ['BAIK', 'RUSAK_RINGAN', 'RUSAK_BERAT', 'DALAM_PERBAIKAN', 'TIDAK_DAPAT_DIGUNAKAN'];
+    }
+
+    function isValidExpenseType(t) {
+      return t in ['PERAWATAN', 'PERBAIKAN', 'OPERASIONAL', 'PERLENGKAPAN', 'PENGGANTIAN', 'LAINNYA'];
+    }
+
+    function isValidLoanStatus(s) {
+      return s in ['MENUNGGU', 'DISETUJUI', 'DIPINJAM', 'DIKEMBALIKAN', 'DITOLAK', 'TERLAMBAT'];
+    }
+
+    function isValidStockLogType(t) {
+      return t in ['TAMBAH_AWAL', 'PEMBELIAN', 'PINJAM_KELUAR', 'PENGEMBALIAN', 'PENYESUAIAN'];
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        isValidRole(data.role) &&
+        isOptString(data, 'nis', 40) &&
+        isOptString(data, 'kelas', 40) &&
+        isOptString(data, 'photoUrl', 500) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidInventoryItem(data) {
+      return data.kodeInventaris is string && data.kodeInventaris.size() >= 2 && data.kodeInventaris.size() <= 40 &&
+        data.kodeInventaris.matches('^[A-Z0-9\\-_]+$') &&
+        data.namaBarang is string && data.namaBarang.size() >= 1 && data.namaBarang.size() <= 140 &&
+        data.kategori is string && data.kategori.size() >= 1 && data.kategori.size() <= 60 &&
+        data.merekSpek is string && data.merekSpek.size() >= 1 && data.merekSpek.size() <= 200 &&
+        data.tahunPembelian is int && data.tahunPembelian >= 1990 && data.tahunPembelian <= 2100 &&
+        data.lokasi is string && data.lokasi.size() >= 1 && data.lokasi.size() <= 100 &&
+        data.jumlah is int && data.jumlah >= 0 && data.jumlah <= 1000000 &&
+        data.tersedia is int && data.tersedia >= 0 && data.tersedia <= data.jumlah &&
+        isValidCondition(data.kondisi) &&
+        data.hargaPembelian is int && data.hargaPembelian >= 0 && data.hargaPembelian <= 100000000000 &&
+        isOptString(data, 'fotoBase64', 120000) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidInventoryCodeLock(data) {
+      return data.itemId is string && isValidId(data.itemId) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPurchase(data) {
+      return data.itemId is string && isValidId(data.itemId) &&
+        data.kodeInventaris is string && data.kodeInventaris.size() >= 2 && data.kodeInventaris.size() <= 40 &&
+        data.namaBarang is string && data.namaBarang.size() >= 1 && data.namaBarang.size() <= 140 &&
+        data.kategori is string && data.kategori.size() >= 1 && data.kategori.size() <= 60 &&
+        data.lokasi is string && data.lokasi.size() >= 1 && data.lokasi.size() <= 100 &&
+        data.tanggalPembelian is string && data.tanggalPembelian.size() == 10 &&
+        data.jumlah is int && data.jumlah >= 1 && data.jumlah <= 100000 &&
+        data.hargaSatuan is int && data.hargaSatuan >= 0 && data.hargaSatuan <= 10000000000 &&
+        data.totalHarga is int && data.totalHarga >= 0 && data.totalHarga <= 1000000000000 &&
+        data.supplier is string && data.supplier.size() >= 1 && data.supplier.size() <= 120 &&
+        data.nomorNota is string && data.nomorNota.size() >= 1 && data.nomorNota.size() <= 80 &&
+        isOptString(data, 'buktiFotoBase64', 120000) &&
+        isOptString(data, 'keterangan', 500) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidExpense(data) {
+      return data.tanggal is string && data.tanggal.size() == 10 &&
+        isValidExpenseType(data.jenis) &&
+        data.nominal is int && data.nominal >= 1 && data.nominal <= 100000000000 &&
+        data.penerima is string && data.penerima.size() >= 1 && data.penerima.size() <= 120 &&
+        isOptString(data, 'buktiFotoBase64', 120000) &&
+        data.keterangan is string && data.keterangan.size() >= 1 && data.keterangan.size() <= 500 &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLoan(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.namaSiswa is string && data.namaSiswa.size() >= 1 && data.namaSiswa.size() <= 120 &&
+        data.nis is string && data.nis.size() >= 1 && data.nis.size() <= 40 &&
+        data.kelas is string && data.kelas.size() >= 1 && data.kelas.size() <= 40 &&
+        data.itemId is string && isValidId(data.itemId) &&
+        data.kodeInventaris is string && data.kodeInventaris.size() >= 2 && data.kodeInventaris.size() <= 40 &&
+        data.namaBarang is string && data.namaBarang.size() >= 1 && data.namaBarang.size() <= 140 &&
+        data.kategori is string && data.kategori.size() >= 1 && data.kategori.size() <= 60 &&
+        data.jumlah is int && data.jumlah >= 1 && data.jumlah <= 10000 &&
+        data.tanggalPinjam is string && data.tanggalPinjam.size() == 10 &&
+        data.tanggalKembali is string && data.tanggalKembali.size() == 10 &&
+        isOptString(data, 'tanggalKembaliAktual', 10) &&
+        data.keperluan is string && data.keperluan.size() >= 1 && data.keperluan.size() <= 400 &&
+        isOptString(data, 'guruPembimbing', 120) &&
+        isValidLoanStatus(data.status) &&
+        isOptString(data, 'catatanPinjam', 400) &&
+        isOptString(data, 'catatanKembali', 400) &&
+        isOptString(data, 'kondisiPinjam', 40) &&
+        isOptString(data, 'kondisiKembali', 40) &&
+        isOptString(data, 'approvedBy', 128) &&
+        isOptString(data, 'approvedByName', 120) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMaintenance(data) {
+      return data.itemId is string && isValidId(data.itemId) &&
+        data.kodeInventaris is string && data.kodeInventaris.size() >= 2 && data.kodeInventaris.size() <= 40 &&
+        data.namaBarang is string && data.namaBarang.size() >= 1 && data.namaBarang.size() <= 140 &&
+        data.tanggal is string && data.tanggal.size() == 10 &&
+        isValidCondition(data.kondisiSebelumnya) &&
+        isValidCondition(data.kondisiBaru) &&
+        data.biaya is int && data.biaya >= 0 && data.biaya <= 100000000000 &&
+        data.teknisi is string && data.teknisi.size() >= 1 && data.teknisi.size() <= 120 &&
+        data.tindakan is string && data.tindakan.size() >= 1 && data.tindakan.size() <= 400 &&
+        isOptString(data, 'catatan', 500) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidStockLog(data) {
+      return data.itemId is string && isValidId(data.itemId) &&
+        data.kodeInventaris is string && data.kodeInventaris.size() >= 2 && data.kodeInventaris.size() <= 40 &&
+        data.namaBarang is string && data.namaBarang.size() >= 1 && data.namaBarang.size() <= 140 &&
+        isValidStockLogType(data.tipe) &&
+        data.perubahan is int && data.perubahan >= -1000000 && data.perubahan <= 1000000 &&
+        data.stokSebelum is int && data.stokSebelum >= 0 && data.stokSebelum <= 1000000 &&
+        data.stokSesudah is int && data.stokSesudah >= 0 && data.stokSesudah <= 1000000 &&
+        data.referensiId is string && data.referensiId.size() <= 128 &&
+        data.keterangan is string && data.keterangan.size() >= 1 && data.keterangan.size() <= 400 &&
+        data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128 &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidActivityLog(data) {
+      return data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128 &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+        isValidRole(data.actorRole) &&
+        data.aksi is string && data.aksi.size() >= 1 && data.aksi.size() <= 80 &&
+        data.modul is string && data.modul.size() >= 1 && data.modul.size() <= 60 &&
+        data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 400 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- 1. USERS (RBAC & PII ISOLATION) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isStaff());
+      allow list: if isStaff();
+
+      allow create: if isSignedIn() && isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'fullName', 'email', 'role', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'fullName', 'email', 'role', 'nis', 'kelas', 'photoUrl', 'createdAt', 'updatedAt']) &&
+        (incoming().role == 'SISWA' || (incoming().role == 'ADMIN' && isBootstrappedAdmin())) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() && isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'nis', 'kelas', 'photoUrl', 'updatedAt'])) ||
+          (request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'nis', 'kelas', 'photoUrl', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    // --- 2. INVENTORY ---
+    match /inventory/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId);
+      allow list: if isSignedIn();
+
+      allow create: if isStaff() && isValidId(itemId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll(['kodeInventaris', 'namaBarang', 'kategori', 'merekSpek', 'tahunPembelian', 'lokasi', 'jumlah', 'tersedia', 'kondisi', 'hargaPembelian', 'createdBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['kodeInventaris', 'namaBarang', 'kategori', 'merekSpek', 'tahunPembelian', 'lokasi', 'jumlah', 'tersedia', 'kondisi', 'hargaPembelian', 'fotoBase64', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidInventoryItem(incoming());
+
+      allow update: if isStaff() && isValidId(itemId) &&
+        isValidInventoryItem(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'kodeInventaris', 'namaBarang', 'kategori', 'merekSpek', 'tahunPembelian',
+          'lokasi', 'jumlah', 'tersedia', 'kondisi', 'hargaPembelian', 'fotoBase64', 'updatedAt'
+        ]);
+
+      allow delete: if isStaff() && isValidId(itemId);
+    }
+
+    // --- 3. INVENTORY CODE UNIQUENESS LOCK ---
+    match /inventory_codes/{code} {
+      allow get: if isSignedIn() && isValidId(code);
+      allow list: if isStaff();
+
+      allow create: if isStaff() && isValidId(code) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll(['itemId', 'createdBy', 'createdAt']) &&
+        incoming().keys().hasOnly(['itemId', 'createdBy', 'createdAt']) &&
+        isValidInventoryCodeLock(incoming());
+
+      allow update: if false;
+      allow delete: if isStaff() && isValidId(code);
+    }
+
+    // --- 4. PURCHASES ---
+    match /purchases/{purchaseId} {
+      allow get: if isStaff() && isValidId(purchaseId);
+      allow list: if isStaff();
+
+      allow create: if isStaff() && isValidId(purchaseId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll(['itemId', 'kodeInventaris', 'namaBarang', 'kategori', 'lokasi', 'tanggalPembelian', 'jumlah', 'hargaSatuan', 'totalHarga', 'supplier', 'nomorNota', 'createdBy', 'createdByName', 'createdAt']) &&
+        incoming().keys().hasOnly(['itemId', 'kodeInventaris', 'namaBarang', 'kategori', 'lokasi', 'tanggalPembelian', 'jumlah', 'hargaSatuan', 'totalHarga', 'supplier', 'nomorNota', 'buktiFotoBase64', 'keterangan', 'createdBy', 'createdByName', 'createdAt']) &&
+        isValidPurchase(incoming()) &&
+        exists(/databases/$(database)/documents/inventory/$(incoming().itemId));
+
+      allow update: if isAdmin() && isValidId(purchaseId) &&
+        isValidPurchase(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['supplier', 'nomorNota', 'keterangan', 'buktiFotoBase64']);
+
+      allow delete: if isAdmin() && isValidId(purchaseId);
+    }
+
+    // --- 5. EXPENSES ---
+    match /expenses/{expenseId} {
+      allow get: if isStaff() && isValidId(expenseId);
+      allow list: if isStaff();
+
+      allow create: if isStaff() && isValidId(expenseId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll(['tanggal', 'jenis', 'nominal', 'penerima', 'keterangan', 'createdBy', 'createdByName', 'createdAt']) &&
+        incoming().keys().hasOnly(['tanggal', 'jenis', 'nominal', 'penerima', 'buktiFotoBase64', 'keterangan', 'createdBy', 'createdByName', 'createdAt']) &&
+        isValidExpense(incoming());
+
+      allow update: if isAdmin() && isValidId(expenseId) &&
+        isValidExpense(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['tanggal', 'jenis', 'nominal', 'penerima', 'keterangan', 'buktiFotoBase64']);
+
+      allow delete: if isAdmin() && isValidId(expenseId);
+    }
+
+    // --- 6. LOANS (PEMINJAMAN SISWA) ---
+    match /loans/{loanId} {
+      allow get: if isSignedIn() && isValidId(loanId) && (isStaff() || existing().userId == request.auth.uid);
+      allow list: if isSignedIn() && (isStaff() || existing().userId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(loanId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'MENUNGGU' &&
+        incoming().keys().hasAll(['userId', 'namaSiswa', 'nis', 'kelas', 'itemId', 'kodeInventaris', 'namaBarang', 'kategori', 'jumlah', 'tanggalPinjam', 'tanggalKembali', 'keperluan', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'namaSiswa', 'nis', 'kelas', 'itemId', 'kodeInventaris', 'namaBarang', 'kategori', 'jumlah', 'tanggalPinjam', 'tanggalKembali', 'tanggalKembaliAktual', 'keperluan', 'guruPembimbing', 'status', 'catatanPinjam', 'catatanKembali', 'kondisiPinjam', 'kondisiKembali', 'approvedBy', 'approvedByName', 'createdAt', 'updatedAt']) &&
+        isValidLoan(incoming()) &&
+        exists(/databases/$(database)/documents/inventory/$(incoming().itemId));
+
+      allow update: if isStaff() && isValidId(loanId) &&
+        isValidLoan(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().itemId == existing().itemId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'tanggalKembaliAktual', 'catatanPinjam', 'catatanKembali',
+          'kondisiPinjam', 'kondisiKembali', 'approvedBy', 'approvedByName', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(loanId) && (
+        isAdmin() || (existing().userId == request.auth.uid && existing().status == 'MENUNGGU')
+      );
+    }
+
+    // --- 7. MAINTENANCE ---
+    match /maintenance/{maintenanceId} {
+      allow get: if isStaff() && isValidId(maintenanceId);
+      allow list: if isStaff();
+
+      allow create: if isStaff() && isValidId(maintenanceId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll(['itemId', 'kodeInventaris', 'namaBarang', 'tanggal', 'kondisiSebelumnya', 'kondisiBaru', 'biaya', 'teknisi', 'tindakan', 'createdBy', 'createdByName', 'createdAt']) &&
+        incoming().keys().hasOnly(['itemId', 'kodeInventaris', 'namaBarang', 'tanggal', 'kondisiSebelumnya', 'kondisiBaru', 'biaya', 'teknisi', 'tindakan', 'catatan', 'createdBy', 'createdByName', 'createdAt']) &&
+        isValidMaintenance(incoming()) &&
+        exists(/databases/$(database)/documents/inventory/$(incoming().itemId));
+
+      allow update: if isAdmin() && isValidId(maintenanceId) &&
+        isValidMaintenance(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['biaya', 'teknisi', 'tindakan', 'catatan']);
+
+      allow delete: if isAdmin() && isValidId(maintenanceId);
+    }
+
+    // --- 8. STOCK MUTATION LEDGER (IMMUTABLE) ---
+    match /stock_logs/{logId} {
+      allow get: if isStaff() && isValidId(logId);
+      allow list: if isStaff();
+
+      allow create: if isStaff() && isValidId(logId) &&
+        incoming().actorId == request.auth.uid &&
+        incoming().keys().hasAll(['itemId', 'kodeInventaris', 'namaBarang', 'tipe', 'perubahan', 'stokSebelum', 'stokSesudah', 'referensiId', 'keterangan', 'actorId', 'actorName', 'createdAt']) &&
+        incoming().keys().hasOnly(['itemId', 'kodeInventaris', 'namaBarang', 'tipe', 'perubahan', 'stokSebelum', 'stokSesudah', 'referensiId', 'keterangan', 'actorId', 'actorName', 'createdAt']) &&
+        isValidStockLog(incoming());
+
+      allow update, delete: if false;
+    }
+
+    // --- 9. ACTIVITY LOGS (IMMUTABLE) ---
+    match /activity_logs/{logId} {
+      allow get: if isStaff() && isValidId(logId);
+      allow list: if isStaff();
+
+      allow create: if isSignedIn() && isValidId(logId) &&
+        incoming().actorId == request.auth.uid &&
+        incoming().keys().hasAll(['actorId', 'actorName', 'actorRole', 'aksi', 'modul', 'detail', 'createdAt']) &&
+        incoming().keys().hasOnly(['actorId', 'actorName', 'actorRole', 'aksi', 'modul', 'detail', 'createdAt']) &&
+        isValidActivityLog(incoming());
+
+      allow update, delete: if false;
+    }
+  }
+}

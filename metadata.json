@@ -1,0 +1,6 @@
+{
+  "name": "SIM SARPRAS",
+  "description": "Sistem Informasi Manajemen Sarana dan Prasarana SMK Bogor Muhiddin School",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

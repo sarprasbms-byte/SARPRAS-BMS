@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">SIM SARPRAS</string>
+    <string name="school_name">SMK BOGOR MUHIDDIN SCHOOL</string>
+    <string name="school_subtitle">Sistem Informasi Manajemen Sarana dan Prasarana</string>
+    <string name="school_tagline">Pengelolaan Sarana dan Prasarana yang Terintegrasi, Transparan, dan Profesional.</string>
+    <string name="sign_in_google">Masuk dengan Google</string>
+    <string name="sign_out">Keluar Akun</string>
+    <string name="nav_dashboard">Beranda</string>
+    <string name="nav_inventory">Inventaris</string>
+    <string name="nav_transactions">Transaksi</string>
+    <string name="nav_loans">Pinjaman</string>
+    <string name="nav_maintenance">Rawat</string>
+    <string name="nav_reports">Laporan</string>
+</resources>
